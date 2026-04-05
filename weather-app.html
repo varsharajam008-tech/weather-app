@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title> Weather App</title>
+
+<style>
+body {
+  margin:0;
+  font-family: Arial;
+  color:white;
+  transition:0.5s;
+}
+
+.container {
+  max-width: 400px;
+  margin: auto;
+  margin-top:50px;
+  padding:20px;
+  border-radius:20px;
+  background: rgba(255,255,255,0.1);
+  backdrop-filter: blur(10px);
+  text-align:center;
+}
+
+input, button {
+  padding:10px;
+  margin:5px;
+  border:none;
+  border-radius:10px;
+}
+
+button { cursor:pointer; }
+
+.forecast {
+  display:flex;
+  overflow-x:auto;
+  margin-top:15px;
+}
+
+.day {
+  min-width:80px;
+  margin:5px;
+  padding:10px;
+  border-radius:10px;
+  background: rgba(0,0,0,0.2);
+}
+
+canvas {
+  margin-top:20px;
+}
+
+/* Backgrounds */
+.sunny { background: linear-gradient(to right,#f6d365,#fda085); }
+.rainy { background: linear-gradient(to right,#4facfe,#00f2fe); }
+.cloudy { background: linear-gradient(to right,#bdc3c7,#2c3e50); }
+.night { background: linear-gradient(to right,#141e30,#243b55); }
+</style>
+</head>
+
+<body class="sunny">
+
+<div class="container">
+  <h2>🌦 Weather App</h2>
+
+  <input id="city" placeholder="Enter city">
+  <button onclick="getWeather()">Search</button>
+  <button onclick="voiceSearch()">🎙</button>
+
+  <div id="result"></div>
+
+  <div class="forecast" id="forecast"></div>
+
+  <canvas id="chart"></canvas>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+async function getWeather(cityName) {
+  const city = cityName || document.getElementById("city").value;
+
+  const geo = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${city}`);
+  const geoData = await geo.json();
+
+  const lat = geoData.results[0].latitude;
+  const lon = geoData.results[0].longitude;
+
+  fetchWeather(lat, lon, city);
+}
+
+async function fetchWeather(lat, lon, name="Your Location") {
+  const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&timezone=auto`);
+  const data = await res.json();
+
+  const temp = data.current_weather.temperature;
+  const code = data.current_weather.weathercode;
+
+  document.getElementById("result").innerHTML = `
+    <h3>${name}</h3>
+    <h1>${temp}°C</h1>
+    <p>${getIcon(code)}</p>
+  `;
+
+  changeBackground(code);
+  showForecast(data.daily);
+  drawChart(data.daily.temperature_2m_max);
+}
+
+function getIcon(code) {
+  if(code<3) return "☀ Sunny";
+  if(code<50) return "☁ Cloudy";
+  if(code<70) return "🌧 Rain";
+  return "❄ Snow";
+}
+
+function changeBackground(code){
+  document.body.className="";
+  if(code<3) document.body.classList.add("sunny");
+  else if(code<50) document.body.classList.add("cloudy");
+  else if(code<70) document.body.classList.add("rainy");
+  else document.body.classList.add("night");
+}
+
+function showForecast(daily){
+  const container = document.getElementById("forecast");
+  container.innerHTML="";
+
+  daily.time.forEach((date,i)=>{
+    const day = new Date(date).toLocaleDateString('en-US',{weekday:'short'});
+
+    container.innerHTML += `
+      <div class="day">
+        <p>${day}</p>
+        <p>${daily.temperature_2m_max[i]}°</p>
+        <p>🌧 ${daily.precipitation_sum[i]}</p>
+      </div>
+    `;
+  });
+}
+
+function drawChart(temps){
+  const ctx = document.getElementById('chart');
+
+  new Chart(ctx,{
+    type:'line',
+    data:{
+      labels: temps.map((_,i)=>"Day "+(i+1)),
+      datasets:[{data:temps}]
+    }
+  });
+}
+
+// Auto location
+navigator.geolocation.getCurrentPosition(pos=>{
+  fetchWeather(pos.coords.latitude,pos.coords.longitude);
+});
+
+// Voice Search
+function voiceSearch(){
+  const rec = new webkitSpeechRecognition();
+  rec.onresult = e=>{
+    const city = e.results[0][0].transcript;
+    getWeather(city);
+  };
+  rec.start();
+}
+</script>
+
+</body>
+</html>
